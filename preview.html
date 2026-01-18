@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>叠影连连看 - 预览版</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 400px;
+            padding: 10px 15px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 10px;
+            margin-bottom: 10px;
+            color: white;
+        }
+        .header-item {
+            text-align: center;
+        }
+        .header-item .label {
+            font-size: 12px;
+            opacity: 0.8;
+        }
+        .header-item .value {
+            font-size: 18px;
+            font-weight: bold;
+        }
+        #game-container {
+            background: rgba(255,255,255,0.95);
+            border-radius: 15px;
+            padding: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        #game-canvas {
+            display: block;
+            border-radius: 10px;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            width: 100%;
+            max-width: 400px;
+        }
+        .btn {
+            flex: 1;
+            padding: 12px 15px;
+            border: none;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-hint {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+        }
+        .btn-shuffle {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+        }
+        .btn-restart {
+            background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+            color: white;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        .btn:active {
+            transform: translateY(0);
+        }
+        .legend {
+            margin-top: 15px;
+            padding: 10px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 10px;
+            color: white;
+            font-size: 12px;
+            max-width: 400px;
+        }
+        .legend-title {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 3px 0;
+        }
+        .legend-box {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            max-width: 300px;
+        }
+        .modal h2 {
+            color: #333;
+            margin-bottom: 15px;
+        }
+        .modal p {
+            color: #666;
+            margin-bottom: 20px;
+        }
+        .stars {
+            font-size: 40px;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-item">
+            <div class="label">关卡</div>
+            <div class="value" id="level">1</div>
+        </div>
+        <div class="header-item">
+            <div class="label">得分</div>
+            <div class="value" id="score">0</div>
+        </div>
+        <div class="header-item">
+            <div class="label">时间</div>
+            <div class="value" id="time">1:30</div>
+        </div>
+        <div class="header-item">
+            <div class="label">积分</div>
+            <div class="value" id="coins">100</div>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <canvas id="game-canvas" width="360" height="360"></canvas>
+    </div>
+
+    <div class="controls">
+        <button class="btn btn-hint" onclick="game.useHint()">💡 提示(-10)</button>
+        <button class="btn btn-shuffle" onclick="game.useShuffle()">🔄 重排(-20)</button>
+        <button class="btn btn-restart" onclick="game.restart()">🔁 重开</button>
+    </div>
+
+    <div class="legend">
+        <div class="legend-title">图例说明：</div>
+        <div class="legend-item">
+            <div class="legend-box" style="background:#fff;border:2px solid #4CAF50;"></div>
+            <span>可选中 (露出≥50%)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-box" style="background:#fff;border:2px dashed #999;opacity:0.6;"></div>
+            <span>模糊可见 (露出25%-50%)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-box" style="background:#FFD700;border:3px solid #FF6B6B;"></div>
+            <span>已选中状态</span>
+        </div>
+    </div>
+
+    <!-- 胜利弹窗 -->
+    <div class="modal" id="win-modal">
+        <div class="modal-content">
+            <h2>🎉 恭喜通关！</h2>
+            <div class="stars" id="stars">⭐⭐⭐</div>
+            <p>得分: <span id="final-score">0</span></p>
+            <button class="btn btn-restart" onclick="game.nextLevel()" style="width:100%">下一关</button>
+        </div>
+    </div>
+
+    <!-- 失败弹窗 -->
+    <div class="modal" id="lose-modal">
+        <div class="modal-content">
+            <h2>😢 时间到！</h2>
+            <p>得分: <span id="lose-score">0</span></p>
+            <button class="btn btn-restart" onclick="game.restart()" style="width:100%">重新开始</button>
+        </div>
+    </div>
+
+    <script>
+    // ========== 叠影连连看 - 核心逻辑 ==========
+    const CONFIG = {
+        GRID_ROWS: 6,
+        GRID_COLS: 6,
+        CELL_SIZE: 60,
+        LAYERS: 3,
+        ICON_TYPES: 8,
+        VISIBILITY_BLUR: 0.25,
+        VISIBILITY_SELECT: 0.50,
+        GAME_TIME: 90,
+        HINT_COST: 10,
+        SHUFFLE_COST: 20,
+    };
+
+    const ICONS = ['🍎', '🍌', '🍊', '🐱', '🐶', '🐰', '✏️', '📓'];
+    const COLORS = ['#FF6B6B', '#FFE66D', '#FFA94D', '#845EC2', '#D65DB1', '#FF9671', '#4D8076', '#4B4453'];
+
+    class Tile {
+        constructor(type, row, col, layer) {
+            this.id = `${layer}_${row}_${col}_${Math.random()}`;
+            this.type = type;
+            this.row = row;
+            this.col = col;
+            this.layer = layer;
+            this.offsetX = (Math.random() - 0.5) * 15 * (layer + 1);
+            this.offsetY = (Math.random() - 0.5) * 15 * (layer + 1);
+            this.exposure = 1;
+            this.removed = false;
+            this.selected = false;
+        }
+
+        get x() { return this.col * CONFIG.CELL_SIZE + this.offsetX + 10; }
+        get y() { return this.row * CONFIG.CELL_SIZE + this.offsetY + 10; }
+        get isSelectable() { return !this.removed && this.exposure >= CONFIG.VISIBILITY_SELECT; }
+        get isVisible() { return !this.removed && this.exposure >= CONFIG.VISIBILITY_BLUR; }
+    }
+
+    class Game {
+        constructor() {
+            this.canvas = document.getElementById('game-canvas');
+            this.ctx = this.canvas.getContext('2d');
+            this.tiles = [];
+            this.selectedTile = null;
+            this.score = 0;
+            this.coins = 100;
+            this.time = CONFIG.GAME_TIME;
+            this.level = 1;
+            this.timer = null;
+            this.linePath = null;
+
+            this.canvas.addEventListener('click', (e) => this.onClick(e));
+            this.init();
+        }
+
+        init() {
+            this.tiles = [];
+            this.selectedTile = null;
+            this.score = 0;
+            this.time = CONFIG.GAME_TIME;
+            this.linePath = null;
+
+            // 生成配对图标
+            const pairs = 12 + this.level * 2;
+            const types = [];
+            for (let i = 0; i < pairs; i++) {
+                const t = i % CONFIG.ICON_TYPES;
+                types.push(t, t);
+            }
+            this.shuffle(types);
+
+            // 分配到各层
+            let idx = 0;
+            for (let layer = 0; layer < CONFIG.LAYERS; layer++) {
+                const count = Math.ceil(types.length / CONFIG.LAYERS);
+                for (let i = 0; i < count && idx < types.length; i++, idx++) {
+                    const row = Math.floor(Math.random() * CONFIG.GRID_ROWS);
+                    const col = Math.floor(Math.random() * CONFIG.GRID_COLS);
+                    this.tiles.push(new Tile(types[idx], row, col, layer));
+                }
+            }
+
+            this.calculateVisibility();
+            this.startTimer();
+            this.render();
+            this.updateUI();
+        }
+
+        shuffle(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+        }
+
+        calculateVisibility() {
+            for (const tile of this.tiles) {
+                if (tile.removed) continue;
+                let blocked = 0;
+                for (const other of this.tiles) {
+                    if (other.removed || other.layer <= tile.layer) continue;
+                    const overlap = this.getOverlap(tile, other);
+                    blocked += overlap;
+                }
+                tile.exposure = Math.max(0, 1 - blocked);
+            }
+        }
+
+        getOverlap(t1, t2) {
+            const size = CONFIG.CELL_SIZE - 20;
+            const l1 = t1.x, r1 = t1.x + size, t1y = t1.y, b1 = t1.y + size;
+            const l2 = t2.x, r2 = t2.x + size, t2y = t2.y, b2 = t2.y + size;
+            const xOverlap = Math.max(0, Math.min(r1, r2) - Math.max(l1, l2));
+            const yOverlap = Math.max(0, Math.min(b1, b2) - Math.max(t1y, t2y));
+            return (xOverlap * yOverlap) / (size * size);
+        }
+
+        onClick(e) {
+            const rect = this.canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            // 从上层开始检测
+            const sorted = [...this.tiles].sort((a, b) => b.layer - a.layer);
+            for (const tile of sorted) {
+                if (!tile.isSelectable) continue;
+                const size = CONFIG.CELL_SIZE - 20;
+                if (x >= tile.x && x <= tile.x + size && y >= tile.y && y <= tile.y + size) {
+                    this.selectTile(tile);
+                    return;
+                }
+            }
+        }
+
+        selectTile(tile) {
+            if (!this.selectedTile) {
+                tile.selected = true;
+                this.selectedTile = tile;
+            } else if (this.selectedTile.id === tile.id) {
+                tile.selected = false;
+                this.selectedTile = null;
+            } else {
+                if (this.selectedTile.type === tile.type) {
+                    const path = this.findPath(this.selectedTile, tile);
+                    if (path) {
+                        this.linePath = path;
+                        this.render();
+                        setTimeout(() => {
+                            this.selectedTile.removed = true;
+                            tile.removed = true;
+                            this.selectedTile.selected = false;
+                            this.selectedTile = null;
+                            this.linePath = null;
+                            this.score += 10;
+                            this.calculateVisibility();
+                            this.render();
+                            this.updateUI();
+                            this.checkWin();
+                        }, 300);
+                        return;
+                    }
+                }
+                this.selectedTile.selected = false;
+                this.selectedTile = null;
+            }
+            this.render();
+        }
+
+        findPath(t1, t2) {
+            const p1 = { row: t1.row, col: t1.col };
+            const p2 = { row: t2.row, col: t2.col };
+
+            // 直线
+            if (this.canConnect(p1, p2, t1, t2)) return [p1, p2];
+
+            // 一个拐点
+            const c1 = { row: p1.row, col: p2.col };
+            if (!this.isBlocked(c1, t1, t2) && this.canConnect(p1, c1, t1, t2) && this.canConnect(c1, p2, t1, t2))
+                return [p1, c1, p2];
+            
+            const c2 = { row: p2.row, col: p1.col };
+            if (!this.isBlocked(c2, t1, t2) && this.canConnect(p1, c2, t1, t2) && this.canConnect(c2, p2, t1, t2))
+                return [p1, c2, p2];
+
+            // 两个拐点
+            for (let col = -1; col <= CONFIG.GRID_COLS; col++) {
+                const c1 = { row: p1.row, col };
+                const c2 = { row: p2.row, col };
+                if ((col < 0 || col >= CONFIG.GRID_COLS || !this.isBlocked(c1, t1, t2)) &&
+                    (col < 0 || col >= CONFIG.GRID_COLS || !this.isBlocked(c2, t1, t2)) &&
+                    this.canConnect(p1, c1, t1, t2) && this.canConnect(c1, c2, t1, t2) && this.canConnect(c2, p2, t1, t2))
+                    return [p1, c1, c2, p2];
+            }
+            for (let row = -1; row <= CONFIG.GRID_ROWS; row++) {
+                const c1 = { row, col: p1.col };
+                const c2 = { row, col: p2.col };
+                if ((row < 0 || row >= CONFIG.GRID_ROWS || !this.isBlocked(c1, t1, t2)) &&
+                    (row < 0 || row >= CONFIG.GRID_ROWS || !this.isBlocked(c2, t1, t2)) &&
+                    this.canConnect(p1, c1, t1, t2) && this.canConnect(c1, c2, t1, t2) && this.canConnect(c2, p2, t1, t2))
+                    return [p1, c1, c2, p2];
+            }
+            return null;
+        }
+
+        canConnect(p1, p2, exclude1, exclude2) {
+            if (p1.row === p2.row) {
+                const min = Math.min(p1.col, p2.col), max = Math.max(p1.col, p2.col);
+                for (let c = min + 1; c < max; c++) {
+                    if (this.isBlocked({ row: p1.row, col: c }, exclude1, exclude2)) return false;
+                }
+                return true;
+            }
+            if (p1.col === p2.col) {
+                const min = Math.min(p1.row, p2.row), max = Math.max(p1.row, p2.row);
+                for (let r = min + 1; r < max; r++) {
+                    if (this.isBlocked({ row: r, col: p1.col }, exclude1, exclude2)) return false;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        isBlocked(p, exclude1, exclude2) {
+            if (p.row < 0 || p.row >= CONFIG.GRID_ROWS || p.col < 0 || p.col >= CONFIG.GRID_COLS) return false;
+            for (const t of this.tiles) {
+                if (t.removed || t.id === exclude1.id || t.id === exclude2.id) continue;
+                if (!t.isSelectable) continue;
+                if (t.row === p.row && t.col === p.col) return true;
+            }
+            return false;
+        }
+
+        render() {
+            this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+            // 绘制网格背景
+            this.ctx.fillStyle = '#f5f5f5';
+            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+            // 按层级排序绘制
+            const sorted = [...this.tiles].sort((a, b) => a.layer - b.layer);
+            for (const tile of sorted) {
+                if (tile.removed) continue;
+                this.drawTile(tile);
+            }
+
+            // 绘制连线
+            if (this.linePath && this.linePath.length >= 2) {
+                this.ctx.strokeStyle = '#FFD700';
+                this.ctx.lineWidth = 4;
+                this.ctx.beginPath();
+                const start = this.linePath[0];
+                this.ctx.moveTo(start.col * CONFIG.CELL_SIZE + CONFIG.CELL_SIZE/2, start.row * CONFIG.CELL_SIZE + CONFIG.CELL_SIZE/2);
+                for (let i = 1; i < this.linePath.length; i++) {
+                    const p = this.linePath[i];
+                    this.ctx.lineTo(p.col * CONFIG.CELL_SIZE + CONFIG.CELL_SIZE/2, p.row * CONFIG.CELL_SIZE + CONFIG.CELL_SIZE/2);
+                }
+                this.ctx.stroke();
+            }
+        }
+
+        drawTile(tile) {
+            const size = CONFIG.CELL_SIZE - 20;
+            const x = tile.x, y = tile.y;
+
+            // 阴影
+            this.ctx.shadowColor = 'rgba(0,0,0,0.2)';
+            this.ctx.shadowBlur = 5 + tile.layer * 2;
+            this.ctx.shadowOffsetX = 2;
+            this.ctx.shadowOffsetY = 2;
+
+            // 背景
+            this.ctx.fillStyle = tile.isSelectable ? '#fff' : 'rgba(255,255,255,0.5)';
+            this.ctx.beginPath();
+            this.ctx.roundRect(x, y, size, size, 8);
+            this.ctx.fill();
+
+            this.ctx.shadowColor = 'transparent';
+
+            // 边框
+            if (tile.selected) {
+                this.ctx.strokeStyle = '#FF6B6B';
+                this.ctx.lineWidth = 3;
+            } else if (tile.isSelectable) {
+                this.ctx.strokeStyle = '#4CAF50';
+                this.ctx.lineWidth = 2;
+            } else {
+                this.ctx.strokeStyle = '#999';
+                this.ctx.lineWidth = 1;
+                this.ctx.setLineDash([3, 3]);
+            }
+            this.ctx.stroke();
+            this.ctx.setLineDash([]);
+
+            // 图标
+            this.ctx.globalAlpha = tile.isSelectable ? 1 : 0.4;
+            this.ctx.font = '28px Arial';
+            this.ctx.textAlign = 'center';
+            this.ctx.textBaseline = 'middle';
+            this.ctx.fillText(ICONS[tile.type], x + size/2, y + size/2);
+            this.ctx.globalAlpha = 1;
+
+            // 模糊效果
+            if (!tile.isSelectable && tile.isVisible) {
+                this.ctx.fillStyle = 'rgba(255,255,255,0.5)';
+                this.ctx.beginPath();
+                this.ctx.roundRect(x, y, size, size, 8);
+                this.ctx.fill();
+            }
+        }
+
+        startTimer() {
+            if (this.timer) clearInterval(this.timer);
+            this.timer = setInterval(() => {
+                this.time--;
+                this.updateUI();
+                if (this.time <= 0) {
+                    clearInterval(this.timer);
+                    this.showLose();
+                }
+            }, 1000);
+        }
+
+        updateUI() {
+            document.getElementById('level').textContent = this.level;
+            document.getElementById('score').textContent = this.score;
+            document.getElementById('coins').textContent = this.coins;
+            const m = Math.floor(this.time / 60);
+            const s = this.time % 60;
+            document.getElementById('time').textContent = `${m}:${s.toString().padStart(2, '0')}`;
+        }
+
+        checkWin() {
+            const remaining = this.tiles.filter(t => !t.removed);
+            if (remaining.length === 0) {
+                clearInterval(this.timer);
+                this.showWin();
+            } else if (!this.hasMatch()) {
+                // 自动重排
+                this.useShuffle(true);
+            }
+        }
+
+        hasMatch() {
+            const selectable = this.tiles.filter(t => t.isSelectable);
+            for (let i = 0; i < selectable.length; i++) {
+                for (let j = i + 1; j < selectable.length; j++) {
+                    if (selectable[i].type === selectable[j].type && this.findPath(selectable[i], selectable[j])) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        useHint() {
+            if (this.coins < CONFIG.HINT_COST) return alert('积分不足！');
+            const selectable = this.tiles.filter(t => t.isSelectable);
+            for (let i = 0; i < selectable.length; i++) {
+                for (let j = i + 1; j < selectable.length; j++) {
+                    if (selectable[i].type === selectable[j].type && this.findPath(selectable[i], selectable[j])) {
+                        this.coins -= CONFIG.HINT_COST;
+                        selectable[i].selected = true;
+                        selectable[j].selected = true;
+                        this.render();
+                        this.updateUI();
+                        setTimeout(() => {
+                            selectable[i].selected = false;
+                            selectable[j].selected = false;
+                            this.render();
+                        }, 1000);
+                        return;
+                    }
+                }
+            }
+        }
+
+        useShuffle(free = false) {
+            if (!free && this.coins < CONFIG.SHUFFLE_COST) return alert('积分不足！');
+            if (!free) this.coins -= CONFIG.SHUFFLE_COST;
+            
+            const remaining = this.tiles.filter(t => !t.removed);
+            const positions = remaining.map(t => ({ row: t.row, col: t.col, offsetX: t.offsetX, offsetY: t.offsetY }));
+            this.shuffle(positions);
+            remaining.forEach((t, i) => {
+                t.row = positions[i].row;
+                t.col = positions[i].col;
+                t.offsetX = positions[i].offsetX;
+                t.offsetY = positions[i].offsetY;
+            });
+            
+            if (this.selectedTile) {
+                this.selectedTile.selected = false;
+                this.selectedTile = null;
+            }
+            
+            this.calculateVisibility();
+            this.render();
+            this.updateUI();
+        }
+
+        restart() {
+            document.getElementById('win-modal').style.display = 'none';
+            document.getElementById('lose-modal').style.display = 'none';
+            this.init();
+        }
+
+        nextLevel() {
+            document.getElementById('win-modal').style.display = 'none';
+            this.level++;
+            this.init();
+        }
+
+        showWin() {
+            const stars = this.time > 60 ? 3 : this.time > 30 ? 2 : 1;
+            document.getElementById('stars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
+            document.getElementById('final-score').textContent = this.score + this.time * 2;
+            document.getElementById('win-modal').style.display = 'flex';
+        }
+
+        showLose() {
+            document.getElementById('lose-score').textContent = this.score;
+            document.getElementById('lose-modal').style.display = 'flex';
+        }
+    }
+
+    const game = new Game();
+    </script>
+</body>
+</html>
